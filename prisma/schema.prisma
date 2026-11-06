@@ -1,12 +1,12 @@
-// Prisma Schema extraído y modernizado desde OSPOS (OpenSourcePOS) con REA
-// Compatible con PostgreSQL o SQLite
+// Prisma Schema extraído y modernizado desde OSPOS con REA
+// Configurado con SQLite para entorno local autónomo y compatible con PostgreSQL
 
 generator client {
   provider = "prisma-client-js"
 }
 
 datasource db {
-  provider = "postgresql" // o "sqlite"
+  provider = "sqlite"
   url      = env("DATABASE_URL")
 }
 
@@ -14,17 +14,11 @@ datasource db {
 // 1. PERSONAS Y USUARIOS (Actor Hierarchy)
 // -------------------------------------------------------------
 
-enum Gender {
-  MALE
-  FEMALE
-  OTHER
-}
-
 model Person {
   id          Int       @id @default(autoincrement())
   firstName   String    @map("first_name")
   lastName    String    @map("last_name")
-  gender      Gender?
+  gender      String?
   email       String?   @unique
   phoneNumber String?   @map("phone_number")
   address1    String?   @map("address_1")
@@ -51,7 +45,7 @@ model Customer {
   accountNumber   String?   @unique @map("account_number")
   taxable         Boolean   @default(true)
   taxId           String?   @map("tax_id")
-  discountPercent Decimal   @default(0.00) @map("discount_percent") @db.Decimal(5, 2)
+  discountPercent Float     @default(0.00) @map("discount_percent")
   deleted         Boolean   @default(false)
   sales           Sale[]
 
@@ -62,7 +56,7 @@ model Employee {
   id        Int      @id
   person    Person   @relation(fields: [id], references: [id], onDelete: Cascade)
   username  String   @unique
-  password  String   // Hashed (Argon2 / Bcrypt)
+  password  String
   deleted   Boolean  @default(false)
   hashRole  String?  @map("hash_role")
   
@@ -100,12 +94,6 @@ model Grant {
 // 2. CATÁLOGO, STOCK Y KARDEX (Items & Inventory)
 // -------------------------------------------------------------
 
-enum ItemType {
-  STANDARD
-  KIT
-  SERVICE
-}
-
 model StockLocation {
   id           Int            @id @default(autoincrement())
   locationName String         @map("location_name")
@@ -123,10 +111,10 @@ model Item {
   category     String?
   itemNumber   String?        @unique @map("item_number") // Barcode / UPC
   description  String?
-  costPrice    Decimal        @default(0.00) @map("cost_price") @db.Decimal(15, 2)
-  unitPrice    Decimal        @default(0.00) @map("unit_price") @db.Decimal(15, 2)
-  reorderLevel Decimal        @default(0.00) @map("reorder_level") @db.Decimal(15, 3)
-  itemType     ItemType       @default(STANDARD) @map("item_type")
+  costPrice    Float          @default(0.00) @map("cost_price")
+  unitPrice    Float          @default(0.00) @map("unit_price")
+  reorderLevel Float          @default(0.00) @map("reorder_level")
+  itemType     String         @default("STANDARD") @map("item_type")
   deleted      Boolean        @default(false)
 
   quantities   ItemQuantity[]
@@ -141,7 +129,7 @@ model Item {
 model ItemQuantity {
   itemId     Int           @map("item_id")
   locationId Int           @map("location_id")
-  quantity   Decimal       @default(0.000) @db.Decimal(15, 3)
+  quantity   Float         @default(0.000)
 
   item       Item          @relation(fields: [itemId], references: [id], onDelete: Cascade)
   location   StockLocation @relation(fields: [locationId], references: [id], onDelete: Cascade)
@@ -156,7 +144,7 @@ model Inventory {
   itemId         Int           @map("trans_items")
   userId         Int           @map("trans_user")
   locationId     Int           @map("trans_location")
-  transInventory Decimal       @map("trans_inventory") @db.Decimal(15, 3)
+  transInventory Float         @map("trans_inventory")
   transComment   String?       @map("trans_comment")
 
   item           Item          @relation(fields: [itemId], references: [id])
@@ -171,8 +159,8 @@ model ItemKit {
   name        String
   itemKitNum  String?       @unique @map("item_kit_number")
   description String?
-  totalCost   Decimal       @default(0.00) @map("total_cost_price") @db.Decimal(15, 2)
-  totalPrice  Decimal       @default(0.00) @map("total_unit_price") @db.Decimal(15, 2)
+  totalCost   Float         @default(0.00) @map("total_cost_price")
+  totalPrice  Float         @default(0.00) @map("total_unit_price")
   items       ItemKitItem[]
 
   @@map("item_kits")
@@ -181,7 +169,7 @@ model ItemKit {
 model ItemKitItem {
   kitId    Int     @map("item_kit_id")
   itemId   Int     @map("item_id")
-  quantity Decimal @default(1.000) @db.Decimal(15, 3)
+  quantity Float   @default(1.000)
 
   kit      ItemKit @relation(fields: [kitId], references: [id], onDelete: Cascade)
   item     Item    @relation(fields: [itemId], references: [id], onDelete: Cascade)
@@ -194,19 +182,13 @@ model ItemKitItem {
 // 3. CORE DE VENTAS Y PAGOS (Sales & Transactions)
 // -------------------------------------------------------------
 
-enum SaleType {
-  COMPLETED
-  SUSPENDED
-  RETURN
-}
-
 model Sale {
   id            Int           @id @default(autoincrement())
   saleTime      DateTime      @default(now()) @map("sale_time")
   customerId    Int?          @map("customer_id")
   employeeId    Int           @map("employee_id")
   comment       String?
-  saleStatus    SaleType      @default(COMPLETED) @map("sale_status")
+  saleStatus    String        @default("COMPLETED") @map("sale_status")
   invoiceNumber String?       @unique @map("invoice_number")
   cashUpId      Int?          @map("cash_up_id")
 
@@ -226,10 +208,10 @@ model SaleItem {
   itemId          Int           @map("item_id")
   locationId      Int           @map("item_location")
   line            Int
-  quantity        Decimal       @default(1.000) @db.Decimal(15, 3)
-  costPrice       Decimal       @map("item_cost_price") @db.Decimal(15, 2)
-  unitPrice       Decimal       @map("item_unit_price") @db.Decimal(15, 2)
-  discountPercent Decimal       @default(0.00) @map("discount_percent") @db.Decimal(5, 2)
+  quantity        Float         @default(1.000)
+  costPrice       Float         @map("item_cost_price")
+  unitPrice       Float         @map("item_unit_price")
+  discountPercent Float         @default(0.00) @map("discount_percent")
   description     String?
 
   sale            Sale          @relation(fields: [saleId], references: [id], onDelete: Cascade)
@@ -240,22 +222,13 @@ model SaleItem {
   @@map("sales_items")
 }
 
-enum PaymentType {
-  CASH
-  DEBIT_CARD
-  CREDIT_CARD
-  CHECK
-  TRANSFER
-  GIFT_CARD
-}
-
 model SalePayment {
-  saleId        Int         @map("sale_id")
-  paymentType   PaymentType @map("payment_type")
-  paymentAmount Decimal     @map("payment_amount") @db.Decimal(15, 2)
-  cashRefund    Decimal     @default(0.00) @map("cash_refund") @db.Decimal(15, 2)
+  saleId        Int     @map("sale_id")
+  paymentType   String  @map("payment_type")
+  paymentAmount Float   @map("payment_amount")
+  cashRefund    Float   @default(0.00) @map("cash_refund")
 
-  sale          Sale        @relation(fields: [saleId], references: [id], onDelete: Cascade)
+  sale          Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
   @@id([saleId, paymentType])
   @@map("sales_payments")
@@ -264,8 +237,8 @@ model SalePayment {
 model SaleTax {
   saleId    Int     @map("sale_id")
   taxName   String  @map("tax_name")
-  taxRate   Decimal @map("tax_rate") @db.Decimal(7, 4)
-  taxAmount Decimal @map("tax_amount") @db.Decimal(15, 2)
+  taxRate   Float   @map("tax_rate")
+  taxAmount Float   @map("tax_amount")
 
   sale      Sale    @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
@@ -282,9 +255,9 @@ model CashUp {
   openTime       DateTime  @default(now()) @map("open_time")
   closeTime      DateTime? @map("close_time")
   openEmployeeId Int       @map("open_employee_id")
-  initialAmount  Decimal   @map("open_amount_cash") @db.Decimal(15, 2)
-  closedAmount   Decimal?  @map("closed_amount_cash") @db.Decimal(15, 2)
-  difference     Decimal?  @db.Decimal(15, 2)
+  initialAmount  Float     @map("open_amount_cash")
+  closedAmount   Float?    @map("closed_amount_cash")
+  difference     Float?
   note           String?
 
   openEmployee   Employee  @relation(fields: [openEmployeeId], references: [id])
@@ -314,9 +287,9 @@ model ReceivingItem {
   receivingId Int     @map("receiving_id")
   itemId      Int     @map("item_id")
   line        Int
-  quantity    Decimal @db.Decimal(15, 3)
-  itemCost    Decimal @map("item_cost_price") @db.Decimal(15, 2)
-  itemPrice   Decimal @map("item_unit_price") @db.Decimal(15, 2)
+  quantity    Float
+  itemCost    Float   @map("item_cost_price")
+  itemPrice   Float   @map("item_unit_price")
 
   receiving   Receiving @relation(fields: [receivingId], references: [id], onDelete: Cascade)
 
