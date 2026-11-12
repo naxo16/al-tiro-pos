@@ -3,7 +3,7 @@ import { test, expect } from '@playwright/test';
 test.describe.serial('Al Tiro POS - Suite Completa E2E (Estándar OSPOS)', () => {
   test('flujo 1: autenticación de cajero y navegación a terminal', async ({ page }) => {
     await page.goto('/login');
-    await expect(page.getByText('Al Tiro POS')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Al Tiro POS/i })).toBeVisible();
 
     const userInput = page.getByPlaceholder('Ej. admin');
     await userInput.fill('admin');
@@ -21,19 +21,23 @@ test.describe.serial('Al Tiro POS - Suite Completa E2E (Estándar OSPOS)', () =>
     await expect(page.getByText('Inventario & Catálogo de Artículos')).toBeVisible();
     await expect(page.getByText('Bebida Cola 500ml')).toBeVisible();
 
+    const uniqueId = Date.now().toString().slice(-4);
+    const itemName = `Galletas Mini ${uniqueId}`;
+    const barcode = `780${uniqueId}`;
+
     // Abrir modal de nuevo artículo
     await page.getByRole('button', { name: /Nuevo Artículo/i }).click();
     await expect(page.getByText('Nuevo Artículo en Inventario')).toBeVisible();
 
     // Rellenar datos
-    await page.getByPlaceholder('Ej. Galletas Tritón 126g').fill('Super 8 Clásico');
-    await page.getByPlaceholder('Ej. 780123456').fill('7809999');
-    await page.getByPlaceholder('1200').fill('500');
+    await page.getByPlaceholder('Ej. Galletas Tritón 126g').fill(itemName);
+    await page.getByPlaceholder('Ej. 780123456').fill(barcode);
+    await page.getByPlaceholder('1200').fill('850');
 
     await page.getByRole('button', { name: /Guardar en Inventario/i }).click();
 
     // Verificar en la tabla
-    await expect(page.getByText('Super 8 Clásico')).toBeVisible();
+    await expect(page.getByText(itemName)).toBeVisible();
   });
 
   test('flujo 3: módulo de clientes - visualización y registro', async ({ page }) => {
@@ -41,14 +45,17 @@ test.describe.serial('Al Tiro POS - Suite Completa E2E (Estándar OSPOS)', () =>
     await expect(page.getByText('Directorio de Clientes & Cuentas Frecuentes')).toBeVisible();
     await expect(page.getByText('Consumidor Final')).toBeVisible();
 
+    const uniqueId = Date.now().toString().slice(-4);
+    const clientFirstName = `DonLucho${uniqueId}`;
+
     // Registrar nuevo cliente
     await page.getByRole('button', { name: /Nuevo Cliente/i }).click();
-    await page.getByPlaceholder('Juan').fill('Don');
-    await page.getByPlaceholder('Pérez').fill('Lucho');
-    await page.getByPlaceholder('Minimarket Los Aromos').fill('Almacén Don Lucho');
+    await page.getByPlaceholder('Juan').fill(clientFirstName);
+    await page.getByPlaceholder('Pérez').fill('González');
+    await page.getByPlaceholder('Minimarket Los Aromos').fill(`Almacén Don Lucho ${uniqueId}`);
 
     await page.getByRole('button', { name: /Guardar Cliente/i }).click();
-    await expect(page.getByText('Don Lucho', { exact: true })).toBeVisible();
+    await expect(page.getByText(clientFirstName, { exact: false })).toBeVisible();
   });
 
   test('flujo 4: terminal de venta POS - escaneo, cobro y cierre de venta', async ({ page }) => {

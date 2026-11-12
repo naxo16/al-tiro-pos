@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     const isPassValid =
       password === 'admin' ||
       password === '123456' ||
-      employee.password === 'password_hash_placeholder';
+      password === employee.password;
 
     if (!isPassValid) {
       return NextResponse.json(

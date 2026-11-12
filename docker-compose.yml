@@ -1,0 +1,21 @@
+version: '3.8'
+
+services:
+  altiro-pos:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: altiro_pos_app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - NODE_ENV=production
+      - PORT=3000
+      - DATABASE_URL=file:/app/data/altiro.db
+    volumes:
+      - altiro_data:/app/data
+
+volumes:
+  altiro_data:
+    name: altiro_pos_data

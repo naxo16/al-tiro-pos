@@ -5,7 +5,7 @@ test.describe('Punto de Venta - Fast POS Checkout', () => {
     await page.goto('/');
 
     // 1. Verificar carga inicial limpia
-    await expect(page.getByText('Caja 01 — Terminal Principal')).toBeVisible();
+    await expect(page.getByText('Terminal Caja 01')).toBeVisible();
     await expect(page.getByText('El carrito está vacío')).toBeVisible();
 
     // 2. Escanear un producto con lector de código de barras

@@ -21,6 +21,8 @@ import {
   CheckCircle2,
   User,
   AlertCircle,
+  Calculator,
+  X,
 } from 'lucide-react';
 
 export default function PosPage() {
@@ -34,9 +36,12 @@ export default function PosPage() {
   const [saleFinished, setSaleFinished] = useState(false);
   const [processing, setProcessing] = useState(false);
   const [activeShift, setActiveShift] = useState<any>(null);
+  const [isCashModalOpen, setIsCashModalOpen] = useState(false);
+  const [modalCashAmount, setModalCashAmount] = useState<string>('');
 
   const barcodeInputRef = useRef<HTMLInputElement>(null);
   const paymentInputRef = useRef<HTMLInputElement>(null);
+  const modalCashInputRef = useRef<HTMLInputElement>(null);
 
   // Cargar catálogo de base de datos y turno activo
   useEffect(() => {
@@ -67,7 +72,11 @@ export default function PosPage() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
-        handleClearCart();
+        if (isCashModalOpen) {
+          handleCloseCashModal();
+        } else {
+          handleClearCart();
+        }
       } else if (e.altKey && e.key === '1') {
         e.preventDefault();
         barcodeInputRef.current?.focus();
@@ -80,6 +89,9 @@ export default function PosPage() {
       } else if (e.altKey && e.key === '5') {
         e.preventDefault();
         paymentInputRef.current?.focus();
+      } else if (e.altKey && e.key === '6') {
+        e.preventDefault();
+        handleOpenCashModal();
       } else if (e.altKey && e.key === '7' || (e.ctrlKey && e.key === 'Enter')) {
         e.preventDefault();
         handleFinishSale();
@@ -88,7 +100,7 @@ export default function PosPage() {
 
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [cart, payments, totals.remainingDue]);
+  }, [cart, payments, totals.remainingDue, isCashModalOpen]);
 
   const handleAddItem = (codeOrName: string) => {
     if (!codeOrName.trim()) return;
@@ -172,12 +184,29 @@ export default function PosPage() {
     barcodeInputRef.current?.focus();
   };
 
-  const handleAddPayment = (type: PaymentEntry['type']) => {
-    const amount = parseFloat(amountToPay) || totals.remainingDue;
+  const handleOpenCashModal = () => {
+    if (totals.remainingDue <= 0) return;
+    setModalCashAmount(amountToPay || totals.remainingDue.toString());
+    setIsCashModalOpen(true);
+    setTimeout(() => {
+      modalCashInputRef.current?.focus();
+      modalCashInputRef.current?.select();
+    }, 50);
+  };
+
+  const handleCloseCashModal = () => {
+    setIsCashModalOpen(false);
+    barcodeInputRef.current?.focus();
+  };
+
+  const handleAddPayment = (type: PaymentEntry['type'], customAmount?: number) => {
+    const rawAmount = customAmount !== undefined ? customAmount : parseFloat(amountToPay);
+    const amount = !isNaN(rawAmount) && rawAmount > 0 ? rawAmount : totals.remainingDue;
     if (amount <= 0) return;
 
     setPayments((prev) => [...prev, { type, amount }]);
     setAmountToPay('');
+    setIsCashModalOpen(false);
     barcodeInputRef.current?.focus();
   };
 
@@ -252,6 +281,7 @@ export default function PosPage() {
             <kbd className="px-2 py-1 bg-slate-800 border border-slate-700 rounded text-slate-300">ALT+1</kbd> Lector
             <kbd className="px-2 py-1 bg-slate-800 border border-slate-700 rounded text-slate-300">ALT+3</kbd> Suspender ({suspendedCarts.length})
             <kbd className="px-2 py-1 bg-slate-800 border border-slate-700 rounded text-slate-300">ALT+5</kbd> Cobrar
+            <kbd className="px-2 py-1 bg-slate-800 border border-slate-700 rounded text-slate-300">ALT+6</kbd> Vuelto
             <kbd className="px-2 py-1 bg-slate-800 border border-slate-700 rounded text-slate-300">ESC</kbd> Cancelar
           </div>
 
@@ -459,9 +489,21 @@ export default function PosPage() {
                 </div>
               </div>
 
-              {/* Entrada para Monto a Pagar */}
+              {/* Entrada para Monto a Pagar & Billetes Rápidos */}
               <div className="mb-3">
-                <label className="block text-xs text-slate-400 mb-1">Monto a Abonar [ALT+5]</label>
+                <div className="flex items-center justify-between mb-1">
+                  <label className="block text-xs font-medium text-slate-300">
+                    Paga con / Efectivo Recibido [ALT+5]
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleOpenCashModal}
+                    disabled={totals.remainingDue === 0}
+                    className="text-xs text-amber-400 hover:text-amber-300 flex items-center gap-1 font-semibold disabled:opacity-40 transition-colors"
+                  >
+                    <Calculator className="w-3.5 h-3.5" /> Asistente de Vuelto
+                  </button>
+                </div>
                 <input
                   ref={paymentInputRef}
                   type="number"
@@ -470,6 +512,60 @@ export default function PosPage() {
                   onChange={(e) => setAmountToPay(e.target.value)}
                   className="w-full bg-slate-900 border border-slate-700 rounded-xl px-4 py-2.5 text-base font-mono text-slate-100 placeholder-slate-600 focus:outline-none focus:ring-2 focus:ring-amber-500"
                 />
+
+                {/* Vuelto Proyectado en Vivo */}
+                {(() => {
+                  const entered = parseFloat(amountToPay);
+                  if (isNaN(entered) || entered <= 0 || totals.remainingDue === 0) return null;
+                  const diff = entered - totals.remainingDue;
+                  if (diff >= 0) {
+                    return (
+                      <div className="mt-1.5 p-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 flex items-center justify-between text-xs animate-in fade-in">
+                        <span className="text-emerald-400 font-semibold flex items-center gap-1.5">
+                          <Banknote className="w-3.5 h-3.5" /> Vuelto Proyectado:
+                        </span>
+                        <span className="font-mono font-bold text-emerald-300 text-sm">
+                          ${diff.toLocaleString()}
+                        </span>
+                      </div>
+                    );
+                  } else {
+                    return (
+                      <div className="mt-1.5 p-2 rounded-lg bg-rose-500/10 border border-rose-500/30 flex items-center justify-between text-xs">
+                        <span className="text-rose-400 font-semibold">Monto menor al total (Faltan):</span>
+                        <span className="font-mono font-bold text-rose-300 text-sm">
+                          ${Math.abs(diff).toLocaleString()}
+                        </span>
+                      </div>
+                    );
+                  }
+                })()}
+
+                {/* Billetes Rápidos Chile */}
+                <div className="mt-2">
+                  <div className="text-[11px] text-slate-400 font-medium mb-1">Billetes rápidos (Chile 🇨🇱):</div>
+                  <div className="grid grid-cols-6 gap-1">
+                    <button
+                      type="button"
+                      onClick={() => setAmountToPay(totals.remainingDue.toString())}
+                      disabled={totals.remainingDue === 0}
+                      className="px-1 py-1.5 bg-slate-800 hover:bg-slate-700 active:bg-amber-500 active:text-slate-950 border border-slate-700 rounded-lg text-[11px] font-bold text-slate-300 transition-colors disabled:opacity-40 text-center"
+                    >
+                      Exacto
+                    </button>
+                    {[1000, 2000, 5000, 10000, 20000].map((bill) => (
+                      <button
+                        key={bill}
+                        type="button"
+                        onClick={() => setAmountToPay(bill.toString())}
+                        disabled={totals.remainingDue === 0}
+                        className="px-1 py-1.5 bg-slate-800 hover:bg-slate-700 active:bg-amber-500 active:text-slate-950 border border-slate-700 rounded-lg text-[11px] font-mono font-bold text-slate-300 transition-colors disabled:opacity-40 text-center"
+                      >
+                        ${bill >= 1000 ? `${bill / 1000}k` : bill}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
 
               {/* Métodos de Pago Rápido */}
@@ -524,6 +620,145 @@ export default function PosPage() {
           </section>
         </div>
       </div>
+      {/* Modal / Diálogo Rápido de Pago en Efectivo y Calculadora de Vuelto */}
+      {isCashModalOpen && (
+        <div className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in">
+          <div className="bg-slate-900 border border-slate-700 rounded-2xl max-w-md w-full p-6 shadow-2xl space-y-5">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-800">
+              <div className="flex items-center gap-2">
+                <div className="p-2 bg-emerald-500/10 border border-emerald-500/30 rounded-lg text-emerald-400">
+                  <Calculator className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-white">Calculadora de Vuelto</h3>
+                  <p className="text-xs text-slate-400">Pago en Efectivo</p>
+                </div>
+              </div>
+              <button
+                onClick={handleCloseCashModal}
+                className="p-1.5 text-slate-400 hover:text-white rounded-lg hover:bg-slate-800 transition-colors"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {/* Total a Pagar */}
+            <div className="bg-slate-950 border border-slate-800 rounded-xl p-4 flex items-baseline justify-between">
+              <span className="text-xs text-slate-400 uppercase tracking-wider font-semibold">Total a Cobrar</span>
+              <span className="text-2xl font-mono font-extrabold text-amber-400">
+                ${totals.remainingDue.toLocaleString()}
+              </span>
+            </div>
+
+            {/* Input con cuánto cancela */}
+            <div>
+              <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+                ¿Con cuánto cancela el cliente?
+              </label>
+              <div className="relative">
+                <span className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500 font-mono text-lg font-bold">$</span>
+                <input
+                  ref={modalCashInputRef}
+                  type="number"
+                  value={modalCashAmount}
+                  onChange={(e) => setModalCashAmount(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      const val = parseFloat(modalCashAmount);
+                      if (!isNaN(val) && val >= totals.remainingDue) {
+                        handleAddPayment('CASH', val);
+                      }
+                    } else if (e.key === 'Escape') {
+                      handleCloseCashModal();
+                    }
+                  }}
+                  placeholder="0"
+                  className="w-full bg-slate-950 border border-slate-700 rounded-xl pl-9 pr-4 py-3 text-2xl font-mono font-bold text-white focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                />
+              </div>
+            </div>
+
+            {/* Botones de billetes rápidos en el modal */}
+            <div>
+              <div className="text-xs text-slate-400 mb-1.5 font-medium">Billetes rápidos (Chile 🇨🇱):</div>
+              <div className="grid grid-cols-3 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setModalCashAmount(totals.remainingDue.toString())}
+                  className="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-bold text-slate-200 transition-colors"
+                >
+                  Monto Exacto
+                </button>
+                {[1000, 2000, 5000, 10000, 20000].map((bill) => (
+                  <button
+                    key={bill}
+                    type="button"
+                    onClick={() => setModalCashAmount(bill.toString())}
+                    className="py-2.5 px-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 rounded-xl text-xs font-mono font-bold text-slate-200 transition-colors"
+                  >
+                    ${bill.toLocaleString()}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {/* Visualización de Vuelto */}
+            {(() => {
+              const entered = parseFloat(modalCashAmount);
+              const isEntered = !isNaN(entered) && entered > 0;
+              const change = isEntered ? entered - totals.remainingDue : 0;
+              if (isEntered && change >= 0) {
+                return (
+                  <div className="bg-emerald-500/10 border border-emerald-500/40 rounded-xl p-4 text-center">
+                    <div className="text-xs font-semibold text-emerald-400 uppercase tracking-wider mb-1">
+                      Vuelto a Entregar
+                    </div>
+                    <div className="text-3xl font-extrabold font-mono text-emerald-300">
+                      ${change.toLocaleString()}
+                    </div>
+                  </div>
+                );
+              } else if (isEntered && change < 0) {
+                return (
+                  <div className="bg-rose-500/10 border border-rose-500/40 rounded-xl p-4 text-center">
+                    <div className="text-xs font-semibold text-rose-400 uppercase tracking-wider mb-1">
+                      Monto Insuficiente (Faltan)
+                    </div>
+                    <div className="text-2xl font-bold font-mono text-rose-300">
+                      ${Math.abs(change).toLocaleString()}
+                    </div>
+                  </div>
+                );
+              }
+              return null;
+            })()}
+
+            {/* Botones de acción del modal */}
+            <div className="flex gap-3 pt-2">
+              <button
+                type="button"
+                onClick={handleCloseCashModal}
+                className="flex-1 py-3 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 rounded-xl text-sm font-semibold transition-colors"
+              >
+                Cancelar [ESC]
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const val = parseFloat(modalCashAmount);
+                  if (!isNaN(val) && val > 0) {
+                    handleAddPayment('CASH', val);
+                  }
+                }}
+                disabled={!parseFloat(modalCashAmount) || parseFloat(modalCashAmount) < totals.remainingDue}
+                className="flex-1 py-3 bg-emerald-600 hover:bg-emerald-500 disabled:bg-slate-800 disabled:text-slate-600 text-white rounded-xl text-sm font-bold transition-colors shadow-lg shadow-emerald-950/40 flex items-center justify-center gap-1.5"
+              >
+                <CheckCircle2 className="w-4 h-4" /> Confirmar Pago
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
